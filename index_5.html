@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GlucoMetric | نظام إدارة السكري السريري</title>
+    <!-- تضمين مكتبة Tailwind CSS برابط واحد للتصميم الاحترافي -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* إضافة خطوط محلية وتنسيقات طبية متوافقة مع الـ PRD */
+        body { background-color: #F8FAFC; color: #1e293b; font-family: sans-serif; }
+        .medical-card { background: white; border-radius: 1.5rem; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); border: 1px solid #e2e8f0; }
+        .result-highlight { color: #2563EB; font-weight: 900; }
+        input:focus { border-color: #2563EB; ring: 1px #2563EB; }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+<div class="max-w-4xl mx-auto">
+    <!-- Header -->
+    <header class="mb-8 border-b-2 border-blue-600 pb-4 flex justify-between items-center">
+        <div>
+            <h1 class="text-3xl font-black text-blue-600">GlucoMetric</h1>
+            <p class="text-sm text-slate-500">نظام سريري لإدارة جرعات الأنسولين [Offline-First]</p>
+        </div>
+        <div class="bg-blue-100 text-blue-700 px-3 py-1 rounded-full text-xs font-bold">إصدار سريري</div>
+    </header>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <!-- Main Column -->
+        <div class="md:col-span-2 space-y-6">
+            
+            <!-- ResultCard: الأولوية البصرية القصوى -->
+            <div id="result-card" class="medical-card p-8 text-center relative overflow-hidden hidden">
+                <div class="absolute top-0 left-0 w-full h-2 bg-blue-600"></div>
+                <h2 class="text-slate-400 font-bold mb-1">الجرعة الموصى بها</h2>
+                <div class="text-7xl result-highlight" id="out-dose">0 <span class="text-2xl text-slate-300">وحدة</span></div>
+                
+                <div class="grid grid-cols-3 gap-3 mt-6 border-t pt-6 text-sm">
+                    <div class="bg-slate-50 p-2 rounded-xl">
+                        <span class="block text-slate-400 text-xs">معامل الكارب</span>
+                        <strong class="text-lg" id="out-icr">--</strong>
+                    </div>
+                    <div class="bg-slate-50 p-2 rounded-xl">
+                        <span class="block text-slate-400 text-xs">معامل التصحيح</span>
+                        <strong class="text-lg" id="out-isf">--</strong>
+                    </div>
+                    <div class="bg-slate-50 p-2 rounded-xl">
+                        <span class="block text-slate-400 text-xs">قاعدي (Basal)</span>
+                        <strong class="text-lg" id="out-basal">--</strong>
+                    </div>
+                </div>
+
+                <!-- StepsAccordion: شفافية الحسابات -->
+                <div class="mt-6">
+                    <button onclick="toggleSteps()" class="w-full bg-blue-50 text-blue-600 py-2 rounded-lg text-sm font-bold">تفاصيل الحسابات ▼</button>
+                    <div id="steps-content" class="hidden mt-3 text-right p-4 bg-slate-50 rounded-lg text-xs text-slate-600 leading-loose">
+                        <div id="math-details"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Calculator Form -->
+            <div class="medical-card p-6">
+                <h3 class="font-bold mb-4 text-blue-800">بيانات الفحص الحالي</h3>
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="col-span-2 md:col-span-1">
+                        <label class="block text-xs font-bold mb-1 text-slate-500">الكربوهيدرات (جرام)</label>
+                        <input type="number" id="in-carbs" class="w-full p-3 bg-slate-50 border rounded-xl text-lg outline-none" value="0">
+                    </div>
+                    <div class="col-span-2 md:col-span-1">
+                        <label class="block text-xs font-bold mb-1 text-slate-500">السكر الحالي (mg/dL)[cite: 2]</label>
+                        <input type="number" id="in-bg" class="w-full p-3 bg-slate-50 border rounded-xl text-lg outline-none" value="100">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold mb-1 text-slate-500">الوزن (كجم)[cite: 2]</label>
+                        <input type="number" id="in-weight" class="w-full p-3 bg-slate-50 border rounded-xl outline-none" value="33">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold mb-1 text-slate-500">الهدف (mg/dL)</label>
+                        <input type="number" id="in-target" class="w-full p-3 bg-slate-50 border rounded-xl outline-none" value="120">
+                    </div>
+                </div>
+                <button onclick="calculateDose()" class="w-full mt-6 bg-blue-600 text-white font-bold py-4 rounded-xl shadow-lg hover:bg-blue-700 transition active:scale-95">احسب الجرعة الآن</button>
+            </div>
+        </div>
+
+        <!-- Sidebar: History & Settings[cite: 2] -->
+        <div class="space-y-6">
+            <!-- SettingsPanel[cite: 2] -->
+            <div class="medical-card p-5">
+                <h3 class="font-bold text-sm mb-3">⚙️ الإعدادات</h3>
+                <div class="space-y-3">
+                    <div class="flex items-center justify-between p-2 bg-slate-50 rounded-lg">
+                        <span class="text-xs font-bold">الوضع</span>
+                        <select id="set-mode" onchange="toggleManualInputs()" class="text-xs border-none bg-transparent font-bold text-blue-600 outline-none">
+                            <option value="auto">آلي [Auto]</option>
+                            <option value="manual">يدوي [Manual]</option>
+                        </select>
+                    </div>
+                    <div id="manual-fields" class="hidden space-y-2 border-t pt-2">
+                        <input type="number" id="man-icr" placeholder="Manual ICR" class="w-full p-2 text-xs border rounded-lg">
+                        <input type="number" id="man-isf" placeholder="Manual ISF" class="w-full p-2 text-xs border rounded-lg">
+                    </div>
+                </div>
+            </div>
+
+            <!-- HistoryPanel[cite: 2] -->
+            <div class="medical-card p-5">
+                <h3 class="font-bold text-sm mb-3">🕒 آخر 10 عمليات[cite: 2]</h3>
+                <div id="history-list" class="space-y-2 max-h-64 overflow-y-auto pr-1">
+                    <p class="text-center text-slate-400 text-xs py-4">لا يوجد سجل حالياً</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Logic Engine & Persistence[cite: 2]
+    let history = JSON.parse(localStorage.getItem('gluco_history')) || [];
+
+    function calculateDose() {
+        const weight = parseFloat(document.getElementById('in-weight').value);
+        const carbs = parseFloat(document.getElementById('in-carbs').value);
+        const bg = parseFloat(document.getElementById('in-bg').value);
+        const target = parseFloat(document.getElementById('in-target').value);
+        const mode = document.getElementById('set-mode').value;
+
+        // الحسابات السريرية الأساسية
+        const roundedWeight = Math.round(weight);
+        const tdd = Math.round(roundedWeight * 0.55);
+        const basal = Math.round(tdd / 2);
+
+        let icr = (mode === 'manual') ? parseFloat(document.getElementById('man-icr').value) : Math.round(500 / tdd);
+        let isf = (mode === 'manual') ? parseFloat(document.getElementById('man-isf').value) : Math.round(1700 / tdd);
+
+        const mealDose = carbs / icr;
+        const corrDose = Math.max(0, (bg - target) / isf);
+        const total = Math.round((mealDose + corrDose) * 2) / 2;
+
+        // تحديث الواجهة
+        document.getElementById('out-dose').innerHTML = `${total} <span class="text-2xl text-slate-300">وحدة</span>`;
+        document.getElementById('out-icr').innerText = icr;
+        document.getElementById('out-isf').innerText = isf;
+        document.getElementById('out-basal').innerText = basal;
+        document.getElementById('result-card').classList.remove('hidden');
+
+        // تفاصيل الخطوات[cite: 2]
+        document.getElementById('math-details').innerHTML = `
+            <p>• جرعة الوجبة: ${carbs} ÷ ${icr} = ${mealDose.toFixed(2)} وحدة</p>
+            <p>• جرعة التصحيح: (${bg} - ${target}) ÷ ${isf} = ${corrDose.toFixed(2)} وحدة</p>
+            <p>• الإجمالي قبل التقريب: ${(mealDose + corrDose).toFixed(2)} وحدة</p>
+        `;
+
+        saveHistory(total, carbs, bg);
+    }
+
+    function saveHistory(dose, carbs, bg) {
+        const entry = { dose, carbs, bg, time: new Date().toLocaleTimeString('ar-SA') };
+        history = [entry, ...history].slice(0, 10);
+        localStorage.setItem('gluco_history', JSON.stringify(history));
+        renderHistory();
+    }
+
+    function renderHistory() {
+        const list = document.getElementById('history-list');
+        if (history.length === 0) return;
+        list.innerHTML = history.map(h => `
+            <div class="p-3 bg-slate-50 border border-slate-100 rounded-xl flex justify-between items-center text-xs">
+                <div>
+                    <div class="font-black text-blue-600 text-lg">${h.dose} U</div>
+                    <div class="text-slate-400">كارب: ${h.carbs} | سكر: ${h.bg}</div>
+                </div>
+                <div class="text-slate-300 font-bold">${h.time}</div>
+            </div>
+        `).join('');
+    }
+
+    function toggleManualInputs() {
+        const mode = document.getElementById('set-mode').value;
+        document.getElementById('manual-fields').classList.toggle('hidden', mode === 'auto');
+    }
+
+    function toggleSteps() {
+        document.getElementById('steps-content').classList.toggle('hidden');
+    }
+
+    // تشغيل السجل عند البداية
+    renderHistory();
+</script>
+
+</body>
+</html>
